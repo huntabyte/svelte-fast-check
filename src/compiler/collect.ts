@@ -95,6 +95,7 @@ function warningToDiagnostic(
  */
 export async function collectAllSvelteWarnings(
   config: FastCheckConfig,
+  ignoreCodes?: string[],
 ): Promise<MappedDiagnostic[]> {
   const files = await findSvelteFiles(config);
   const diagnostics: MappedDiagnostic[] = [];
@@ -104,7 +105,10 @@ export async function collectAllSvelteWarnings(
       const sourcePath = resolve(config.rootDir, file);
       const content = await readFile(sourcePath, "utf-8");
       const warnings = getSvelteWarnings(sourcePath, content);
-      return warnings.map((w) => warningToDiagnostic(w, config.rootDir));
+      const filtered = ignoreCodes?.length
+        ? warnings.filter((w) => !ignoreCodes.includes(w.code))
+        : warnings;
+      return filtered.map((w) => warningToDiagnostic(w, config.rootDir));
     }),
   );
 
@@ -120,11 +124,13 @@ export async function collectAllSvelteWarnings(
  */
 export async function collectChangedSvelteWarnings(
   config: FastCheckConfig,
+  ignoreCodes?: string[],
 ): Promise<MappedDiagnostic[]> {
   ensureWarningsCacheDir(config);
 
   const files = await findSvelteFiles(config);
   const diagnostics: MappedDiagnostic[] = [];
+  const hasFilter = ignoreCodes?.length;
 
   const results = await Promise.all(
     files.map(async (file) => {
@@ -141,17 +147,18 @@ export async function collectChangedSvelteWarnings(
             readFileSync(cachePath, "utf-8"),
           );
           if (cached.mtime >= sourceMtime) {
-            // Cache is valid, use cached warnings
-            return cached.warnings.map((w) =>
-              warningToDiagnostic(w, config.rootDir),
-            );
+            // Cache is valid, use cached warnings (apply filter at read time)
+            const filtered = hasFilter
+              ? cached.warnings.filter((w) => !ignoreCodes.includes(w.code))
+              : cached.warnings;
+            return filtered.map((w) => warningToDiagnostic(w, config.rootDir));
           }
         } catch {
           // Invalid cache, recompile
         }
       }
 
-      // Compile and cache
+      // Compile and cache (cache stores all warnings, filter applied at read time)
       const content = await readFile(sourcePath, "utf-8");
       const warnings = getSvelteWarnings(sourcePath, content);
 
@@ -166,7 +173,10 @@ export async function collectChangedSvelteWarnings(
       await mkdir(cacheDir, { recursive: true }).catch(() => {});
       await writeFile(cachePath, JSON.stringify(cacheData));
 
-      return warnings.map((w) => warningToDiagnostic(w, config.rootDir));
+      const filtered = hasFilter
+        ? warnings.filter((w) => !ignoreCodes.includes(w.code))
+        : warnings;
+      return filtered.map((w) => warningToDiagnostic(w, config.rootDir));
     }),
   );
 

@@ -15,19 +15,20 @@ import {
 export interface CompilerInput {
   config: FastCheckConfig;
   incremental: boolean;
+  ignoreSvelteWarnings?: string[];
 }
 
 /** Compiler worker output */
 export type CompilerOutput = WorkerOutput;
 
 async function run(input: CompilerInput): Promise<CompilerOutput> {
-  const { config, incremental } = input;
+  const { config, incremental, ignoreSvelteWarnings } = input;
   const startTime = performance.now();
 
   try {
     const diagnostics = incremental
-      ? await collectChangedSvelteWarnings(config)
-      : await collectAllSvelteWarnings(config);
+      ? await collectChangedSvelteWarnings(config, ignoreSvelteWarnings)
+      : await collectAllSvelteWarnings(config, ignoreSvelteWarnings);
 
     return {
       diagnostics,

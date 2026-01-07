@@ -270,6 +270,38 @@ describe("svelte-fast-check E2E", () => {
       expect(svelteWarnings.length).toBe(0);
     });
 
+    test("should filter warnings by code via ignoreSvelteWarnings option", async () => {
+      const config: FastCheckConfig = {
+        rootDir: projectDir,
+        srcDir: resolve(projectDir, "src"),
+      };
+
+      const resultFiltered = await runFastCheck(config, {
+        quiet: true,
+        ignoreSvelteWarnings: ["state_referenced_locally"],
+      });
+
+      const svelteWarnings = resultFiltered.diagnostics.filter(
+        (d) => d.source === "svelte",
+      );
+      expect(svelteWarnings.length).toBe(0);
+    });
+
+    test("should filter warnings by code via config.ignoreSvelteWarnings", async () => {
+      const config: FastCheckConfig = {
+        rootDir: projectDir,
+        srcDir: resolve(projectDir, "src"),
+        ignoreSvelteWarnings: ["state_referenced_locally"],
+      };
+
+      const resultFiltered = await runFastCheck(config, { quiet: true });
+
+      const svelteWarnings = resultFiltered.diagnostics.filter(
+        (d) => d.source === "svelte",
+      );
+      expect(svelteWarnings.length).toBe(0);
+    });
+
     test("incremental mode should use cache and invalidate on file change", async () => {
       const config: FastCheckConfig = {
         rootDir: projectDir,
@@ -304,10 +336,10 @@ describe("svelte-fast-check E2E", () => {
         // Modify file to fix the warning
         const fixedContent = `<script lang="ts">
   let count = $state(0);
-  
+
   // GOOD: Use $derived for reactive values
   let doubled = $derived(count * 2);
-  
+
   function increment() {
     count += 1;
   }
@@ -332,6 +364,122 @@ describe("svelte-fast-check E2E", () => {
         // Restore original content
         writeFileSync(appPath, originalContent);
       }
+    });
+  });
+
+  describe("multiple-warning-project (filtering multiple warnings)", () => {
+    const projectDir = resolve(fixturesDir, "multiple-warning-project");
+    let resultAll: CheckResult;
+
+    beforeAll(async () => {
+      const config: FastCheckConfig = {
+        rootDir: projectDir,
+        srcDir: resolve(projectDir, "src"),
+      };
+      resultAll = await runFastCheck(config, { quiet: true });
+    });
+
+    afterAll(() => {
+      cleanupCache(projectDir);
+    });
+
+    test("should detect all 3 warnings without filter", () => {
+      const svelteWarnings = resultAll.diagnostics.filter(
+        (d) => d.source === "svelte",
+      );
+      expect(svelteWarnings.length).toBe(3);
+
+      const codes = svelteWarnings.map(
+        (d) => d.message.match(/svelte\.dev\/e\/(\w+)/)?.[1],
+      );
+      expect(codes).toContain("state_referenced_locally");
+      expect(codes).toContain("a11y_unknown_role");
+      expect(codes).toContain("element_invalid_self_closing_tag");
+    });
+
+    test("should filter 1 warning and show remaining 2", async () => {
+      const config: FastCheckConfig = {
+        rootDir: projectDir,
+        srcDir: resolve(projectDir, "src"),
+        ignoreSvelteWarnings: ["state_referenced_locally"],
+      };
+      const result = await runFastCheck(config, { quiet: true });
+
+      const svelteWarnings = result.diagnostics.filter(
+        (d) => d.source === "svelte",
+      );
+      expect(svelteWarnings.length).toBe(2);
+
+      const codes = svelteWarnings.map(
+        (d) => d.message.match(/svelte\.dev\/e\/(\w+)/)?.[1],
+      );
+      expect(codes).not.toContain("state_referenced_locally");
+      expect(codes).toContain("a11y_unknown_role");
+      expect(codes).toContain("element_invalid_self_closing_tag");
+    });
+
+    test("should filter 2 warnings and show remaining 1", async () => {
+      const config: FastCheckConfig = {
+        rootDir: projectDir,
+        srcDir: resolve(projectDir, "src"),
+        ignoreSvelteWarnings: ["state_referenced_locally", "a11y_unknown_role"],
+      };
+      const result = await runFastCheck(config, { quiet: true });
+
+      const svelteWarnings = result.diagnostics.filter(
+        (d) => d.source === "svelte",
+      );
+      expect(svelteWarnings.length).toBe(1);
+
+      const codes = svelteWarnings.map(
+        (d) => d.message.match(/svelte\.dev\/e\/(\w+)/)?.[1],
+      );
+      expect(codes).not.toContain("state_referenced_locally");
+      expect(codes).not.toContain("a11y_unknown_role");
+      expect(codes).toContain("element_invalid_self_closing_tag");
+    });
+
+    test("should filter all 3 warnings", async () => {
+      const config: FastCheckConfig = {
+        rootDir: projectDir,
+        srcDir: resolve(projectDir, "src"),
+        ignoreSvelteWarnings: [
+          "state_referenced_locally",
+          "a11y_unknown_role",
+          "element_invalid_self_closing_tag",
+        ],
+      };
+      const result = await runFastCheck(config, { quiet: true });
+
+      const svelteWarnings = result.diagnostics.filter(
+        (d) => d.source === "svelte",
+      );
+      expect(svelteWarnings.length).toBe(0);
+    });
+
+    test("should filter via CLI option overriding config", async () => {
+      const config: FastCheckConfig = {
+        rootDir: projectDir,
+        srcDir: resolve(projectDir, "src"),
+        ignoreSvelteWarnings: ["state_referenced_locally"], // config ignores 1
+      };
+      // CLI ignores different one - should override
+      const result = await runFastCheck(config, {
+        quiet: true,
+        ignoreSvelteWarnings: ["a11y_unknown_role"],
+      });
+
+      const svelteWarnings = result.diagnostics.filter(
+        (d) => d.source === "svelte",
+      );
+      expect(svelteWarnings.length).toBe(2);
+
+      const codes = svelteWarnings.map(
+        (d) => d.message.match(/svelte\.dev\/e\/(\w+)/)?.[1],
+      );
+      expect(codes).toContain("state_referenced_locally");
+      expect(codes).not.toContain("a11y_unknown_role");
+      expect(codes).toContain("element_invalid_self_closing_tag");
     });
   });
 });

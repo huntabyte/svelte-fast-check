@@ -39,6 +39,11 @@ const argv = cli({
       description: "Show svelte compiler warnings",
       default: true,
     },
+    ignoreSvelteWarnings: {
+      type: String,
+      description:
+        "Comma-separated warning codes to ignore (e.g., state_referenced_locally)",
+    },
     config: {
       type: String,
       alias: "c",
@@ -81,9 +86,15 @@ async function main() {
     incremental,
     raw,
     svelteWarnings,
+    ignoreSvelteWarnings: ignoreSvelteWarningsArg,
     config: configArg,
     project: projectArg,
   } = argv.flags;
+
+  // parse comma-separated warning codes
+  const ignoreSvelteWarnings = ignoreSvelteWarningsArg
+    ? ignoreSvelteWarningsArg.split(",").map((s) => s.trim())
+    : undefined;
 
   // Validate: --config should not receive .json files
   if (configArg?.endsWith(".json")) {
@@ -139,6 +150,7 @@ async function main() {
     incremental,
     raw,
     svelteWarnings,
+    ignoreSvelteWarnings,
   });
 
   // exit with code 1 if there are errors

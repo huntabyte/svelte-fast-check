@@ -32,6 +32,8 @@ export interface RunOptions {
   quiet?: boolean;
   /** Enable svelte compiler warnings (default: true) */
   svelteWarnings?: boolean;
+  /** Warning codes to ignore */
+  ignoreSvelteWarnings?: string[];
 }
 
 /**
@@ -94,6 +96,7 @@ export async function run(
     raw = false,
     quiet = false,
     svelteWarnings = true,
+    ignoreSvelteWarnings,
   } = options;
   const startTime = performance.now();
 
@@ -105,9 +108,16 @@ export async function run(
   const typeCheckWorkerPath = getWorkerPath("typecheck");
   const compilerWorkerPath = getWorkerPath("compiler");
 
+  // CLI overrides config
+  const effectiveIgnore = ignoreSvelteWarnings ?? config.ignoreSvelteWarnings;
+
   // Prepare worker inputs
   const typeCheckInput: TypeCheckInput = { config, incremental, raw };
-  const compilerInput: CompilerInput = { config, incremental };
+  const compilerInput: CompilerInput = {
+    config,
+    incremental,
+    ignoreSvelteWarnings: effectiveIgnore,
+  };
 
   // Run workers in parallel
   // In raw mode, skip compiler worker (only typecheck needed for debugging)

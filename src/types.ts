@@ -111,6 +111,8 @@ export interface FastCheckConfig {
   svelteKitTypesDir?: string;
   /** @types packages to include (empty array disables auto-loading) */
   types?: string[];
+  /** Svelte warning codes to ignore (e.g., ['state_referenced_locally']) */
+  ignoreSvelteWarnings?: string[];
 }
 
 /** Common worker output */
